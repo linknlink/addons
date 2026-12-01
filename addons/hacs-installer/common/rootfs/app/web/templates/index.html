@@ -412,6 +412,8 @@
         let statusPoller = null;
         let activeOperationId = null;
         let hacsInstalled = {{ 'true' if installed else 'false' }};
+        let marketplaceBlocked = {{ 'true' if marketplace_blocked else 'false' }};
+        const marketplaceMessage = {{ (marketplace_message or '')|tojson }};
 
         function showConfirm(title, message, action, style) {
             document.getElementById('modal-title').textContent = title;
@@ -436,7 +438,8 @@
         }
 
         function syncButtonAvailability(isBusy) {
-            document.getElementById('install-btn').disabled = isBusy;
+            // Marketplace gate must stay in effect while idle; do not re-enable Install HACS.
+            document.getElementById('install-btn').disabled = isBusy || marketplaceBlocked;
             document.getElementById('uninstall-btn').disabled = isBusy || !hacsInstalled;
             document.getElementById('restart-btn').disabled = isBusy;
         }
@@ -483,13 +486,19 @@
                 statusBox.className = 'status installed';
                 statusBox.textContent = 'HACS Installed';
                 installBtn.textContent = 'Reinstall';
-                installBtn.onclick = function () {
-                    showConfirm('Reinstall HACS', 'This will remove the current HACS and download the latest version. Continue?', function () { startOperation('install'); });
-                };
             } else {
                 statusBox.className = 'status not-installed';
                 statusBox.textContent = 'HACS Not Installed';
                 installBtn.textContent = 'Install HACS';
+            }
+
+            if (marketplaceBlocked) {
+                installBtn.onclick = null;
+            } else if (installed) {
+                installBtn.onclick = function () {
+                    showConfirm('Reinstall HACS', 'This will remove the current HACS and download the latest version. Continue?', function () { startOperation('install'); });
+                };
+            } else {
                 installBtn.onclick = function () {
                     startOperation('install');
                 };
@@ -560,6 +569,14 @@
         }
 
         function startOperation(op) {
+            if (op === 'install' && marketplaceBlocked) {
+                clearStatusPoller();
+                activeOperationId = null;
+                hideProgress();
+                showResult('error', marketplaceMessage);
+                syncButtonAvailability(false);
+                return;
+            }
             clearStatusPoller();
             activeOperationId = null;
             syncButtonAvailability(true);
