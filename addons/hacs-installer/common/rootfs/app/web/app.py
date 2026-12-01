@@ -90,6 +90,38 @@ def reserve_operation(operation_name, message):
         return operation_id
 
 
+
+HACS_MARKETPLACE_MSG = (
+    "This Home Assistant version includes Marketplace. "
+    "Please install or manage integrations in Settings > Marketplace. "
+    "HACS is not available for this version."
+)
+
+
+def read_ha_version():
+    path = os.path.join(HA_CONFIG_PATH, '.HA_VERSION')
+    try:
+        with open(path, 'r', encoding='utf-8') as fh:
+            return fh.read().strip()
+    except OSError:
+        return ''
+
+
+def hacs_blocked_by_ha_version(version=None):
+    raw = (version if version is not None else read_ha_version()) or ''
+    raw = raw.strip()
+    if not raw:
+        return True
+    # Year/month only so 2026.11 betas are blocked too.
+    parts = raw.replace('-', '.').split('.')
+    try:
+        year = int(''.join(ch for ch in parts[0] if ch.isdigit()) or '0')
+        month = int(''.join(ch for ch in parts[1] if ch.isdigit()) or '0') if len(parts) > 1 else 0
+    except ValueError:
+        return True
+    return year > 2026 or (year == 2026 and month >= 11)
+
+
 def check_hacs_installed():
     return os.path.exists(os.path.join(HACS_DIR, '__init__.py'))
 
@@ -186,12 +218,21 @@ def index():
     # 获取宿主机路径用于展示
     host_ha_config_path = os.environ.get('HOST_HA_CONFIG_PATH', '/usr/share/hassio/homeassistant')
     target_path = os.path.join(host_ha_config_path, 'custom_components/hacs')
+    marketplace_blocked = hacs_blocked_by_ha_version()
     
-    return render_template('index.html', installed=installed, target_path=target_path)
+    return render_template(
+        'index.html',
+        installed=installed,
+        target_path=target_path,
+        marketplace_blocked=marketplace_blocked,
+        marketplace_message=HACS_MARKETPLACE_MSG,
+    )
 
 
 @app.route('/api/install', methods=['POST'])
 def install():
+    if hacs_blocked_by_ha_version():
+        return jsonify({'status': 'error', 'message': HACS_MARKETPLACE_MSG}), 409
     operation_id = reserve_operation('Install', 'Preparing installation...')
     if operation_id is None:
         return jsonify({'status': 'error', 'message': 'Task already in progress'})

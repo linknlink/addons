@@ -19,11 +19,40 @@ fail() {
 HA_CONFIG_PATH="${HA_CONFIG_PATH:-/homeassistant}"
 CUSTOM_COMPONENTS_DIR="$HA_CONFIG_PATH/custom_components"
 HACS_DIR="$CUSTOM_COMPONENTS_DIR/hacs"
+HA_VERSION_FILE="$HA_CONFIG_PATH/.HA_VERSION"
 DOWNLOAD_URL="https://github.com/hacs/integration/releases/latest/download/hacs.zip"
 DOWNLOAD_PATH="/tmp/hacs.zip"
+HACS_MARKETPLACE_MSG="This Home Assistant version includes Marketplace. Please install or manage integrations in Settings > Marketplace. HACS is not available for this version."
+
+# Returns 0 when HACS must be refused (HA missing version or 2026.11+).
+hacs_blocked_by_ha_version() {
+    if [ ! -r "$HA_VERSION_FILE" ]; then
+        return 0
+    fi
+    local raw
+    raw="$(tr -d ' \t\r\n' < "$HA_VERSION_FILE")"
+    local year month
+    year="${raw%%.*}"
+    rest="${raw#*.}"
+    month="${rest%%.*}"
+    month="${month%%[!0-9]*}"
+    year="${year%%[!0-9]*}"
+    [ -n "$year" ] && [ -n "$month" ] || return 0
+    if [ "$year" -gt 2026 ]; then
+        return 0
+    fi
+    if [ "$year" -eq 2026 ] && [ "$month" -ge 11 ]; then
+        return 0
+    fi
+    return 1
+}
 
 log_info "Starting HACS installation process..."
 log_info "Home Assistant config directory: $HA_CONFIG_PATH"
+
+if hacs_blocked_by_ha_version; then
+    fail "$HACS_MARKETPLACE_MSG"
+fi
 
 # 1. 检查配置目录是否存在
 if [ ! -d "$HA_CONFIG_PATH" ]; then

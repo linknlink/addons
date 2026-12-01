@@ -352,9 +352,20 @@
             </div>
         </div>
 
+        {% if marketplace_blocked %}
+        <div class="message" style="display:block">
+            <div class="message-title">Use Marketplace instead of HACS</div>
+            <div class="message-detail">{{ marketplace_message }}</div>
+        </div>
+        {% endif %}
+
         <div class="btn-group">
             <button id="install-btn" class="btn-install"
-                onclick="{{ 'showConfirm(\'Reinstall HACS\', \'This will remove the current HACS and download the latest version. Continue?\', function() { startOperation(\'install\'); })' if installed else 'startOperation(\'install\')' }}">
+                {% if marketplace_blocked %}
+                disabled title="{{ marketplace_message }}"
+                {% else %}
+                onclick="{{ 'showConfirm(\'Reinstall HACS\', \'This will remove the current HACS and download the latest version. Continue?\', function() { startOperation(\'install\'); })' if installed else 'startOperation(\'install\')' }}"
+                {% endif %}>
                 {{ 'Reinstall' if installed else 'Install HACS' }}
             </button>
             <button id="uninstall-btn" class="btn-uninstall"
